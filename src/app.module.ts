@@ -1,24 +1,35 @@
 // src/app.module.ts
 import { Module } from '@nestjs/common';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
+//import { AppController } from './app.controller';
+//import { AppService } from './app.service';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { APP_GUARD } from '@nestjs/core';
 
 @Module({
   imports: [ConfigModule.forRoot({
     isGlobal: true,
-  }), MongooseModule.forRootAsync({
+  }), 
+  // ตั้งค่า rate limiting โดยใช้ ThrottlerModule 
+  ThrottlerModule.forRoot([
+    {
+      ttl: 60_000,  // 1 minute
+      limit: 100,   // 100 requests per minute
+    },
+  ]),
+
+  MongooseModule.forRootAsync({
     imports: [ConfigModule],
     inject: [ConfigService],
     useFactory: (configService: ConfigService) => ({
       uri: configService.get<string>('MONGO_URI'),
     }),
   }), UsersModule, AuthModule],
-  controllers: [AppController],
-  providers: [AppService],
+  // *** สำหรับการตั้งค่า global guard กรณีกันโดนยิง API รัว ๆ ทั้งระบบ ThrottlerGuard ***
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule { }
 
